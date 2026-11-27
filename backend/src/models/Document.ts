@@ -1,5 +1,3 @@
-// Document.ts
-
 import mongoose, { Schema, Document as MongooseDocument } from "mongoose";
 
 interface VersionHistory {
@@ -14,11 +12,17 @@ interface MediaFile {
   local_path?: string; // Local file storage path
 }
 
-interface IDocument extends MongooseDocument {
+export interface IDocument extends MongooseDocument {
   title: string;
   type?: string;
-  content: any;
-  created_by: mongoose.Types.ObjectId; // User who created the document
+  /** @deprecated Legacy field. Content now lives in `yjs_state`. will be deleted in a future version. */
+  content?: unknown;
+  /** Binary Yjs state, written ONLY by the collaboration server */
+  yjs_state?: Buffer;
+  /** First ~200 chars of plain text, for dashboard cards and search. Written by the collaboration server. */
+  preview: string;
+  /** The user who created the document. */
+  created_by: mongoose.Types.ObjectId;
   collaborators: mongoose.Types.ObjectId[];
   version_history?: VersionHistory[];
   media_files?: MediaFile[];
@@ -39,18 +43,26 @@ const MediaFileSchema = new Schema<MediaFile>({
   local_path: { type: String },
 });
 
-const DocumentSchema = new Schema<IDocument>({
-  title: { type: String, required: true },
-  type: { type: String, required: false },
-  content: { type: Object, required: true, default: "" },
-  created_by: { type: Schema.Types.ObjectId, ref: "User", required: true }, // Link to user
-  collaborators: { type: [Schema.Types.ObjectId], ref: "User", default: [] }, // Collaborators
-  version_history: { type: [VersionHistorySchema], default: [] },
-  media_files: { type: [MediaFileSchema], default: [] },
-  local_file_path: { type: String },
-  created_at: { type: Date, default: Date.now },
-  updated_at: { type: Date, default: Date.now },
-});
+const DocumentSchema = new Schema<IDocument>(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 200 },
+    type: { type: String, required: false },
+    content: { type: Schema.Types.Mixed, default: null }, // legacy, see interface
+    yjs_state: { type: Buffer, select: false }, // select: false due to its potentially large size
+    preview: { type: String, default: "" },
+    created_by: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    collaborators: { type: [Schema.Types.ObjectId], ref: "User", default: [] },
+    version_history: { type: [VersionHistorySchema], default: [] },
+    media_files: { type: [MediaFileSchema], default: [] },
+    local_file_path: { type: String },
+  },
+  // Mongoose now maintains these. Before, updated_at was never updated after creation.
+  { timestamps: { createdAt: "created_at", updatedAt: "updated_at" } },
+);
+
+// The dashboard query: "my documents, newest first"
+DocumentSchema.index({ created_by: 1, updated_at: -1 });
+DocumentSchema.index({ collaborators: 1, updated_at: -1 });
 
 const DocumentModel = mongoose.model<IDocument>("Document", DocumentSchema);
 export default DocumentModel;

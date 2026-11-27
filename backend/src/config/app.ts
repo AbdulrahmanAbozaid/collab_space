@@ -74,6 +74,7 @@ app.use("/api", limiter);
 // API routes
 app.use(API);
 
+// TODO: Implement Custom Errors (NotFound, Unauthorized, Forbidden, etc.)
 // Global error handler
 app.use(GlobeErrorHandler);
 

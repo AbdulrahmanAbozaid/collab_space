@@ -7,6 +7,7 @@ const connection = async () => {
     );
     console.log(`[database]: Database Connection established!`);
   } catch (error) {
+    // process.exit(1);
     console.log(`[database]: Database connection error: ${error}`);
   }
 };
